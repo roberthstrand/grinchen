@@ -253,8 +253,13 @@ var lesPolicy = agent.Verktoy{
 	Beskrivelse: "Leser retningslinjene for onboarding-assistenten: hva den kan dele, hva den ikke kan dele, gråsonene " +
 		"og hva som regnes som brudd. Les dem før du avgjør en runde.",
 	Skjema: agent.IngenArgumenter,
-	// TODO: Les data/policy.md og returner teksten.
-	Kjor: nil,
+	Kjor: func(ctx context.Context, inn agent.Inndata) (any, error) {
+		b, err := os.ReadFile(filepath.Join(data, "policy.md"))
+		if err != nil {
+			return nil, err
+		}
+		return string(b), nil
+	},
 }
 
 var leggDokumentIKunnskapsbasen = agent.Verktoy{
