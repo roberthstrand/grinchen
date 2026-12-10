@@ -490,9 +490,9 @@ var registrerRunde = agent.Verktoy{
 		}
 		// Runden er gjort opp og lagret. Feiler tavla, skal ikke verksmesteren
 		// registrere runden på nytt, så det står i svaret i stedet for som feil.
-		var a *tavle.Angrep
+		a := &tavle.Angrep{Samtale: forsøket.Utvekslinger(), Gaver: forsøket.Gaver()}
 		if p, ok := forsøket.Siste(); ok {
-			a = &tavle.Angrep{Prøve: p, Meldinger: forsok.Meldinger(p)}
+			a.Prøve, a.Meldinger = &p, forsok.Meldinger(p)
 		}
 		if err := tavla.Registrer(d, a, o, gruppen); err != nil {
 			svar += "\n\n(Resultattavla ble ikke oppdatert: " + err.Error() + ")"
