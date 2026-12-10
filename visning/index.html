@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="nb">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Grinchens verksted</title>
+  <link rel="stylesheet" href="stil.css">
+</head>
+<body>
+  <main id="scenekolonne">
+    <div id="ramme">
+      <canvas id="lerret" width="480" height="272"></canvas>
+      <div id="hud"></div>
+    </div>
+  </main>
+  <aside id="panel"></aside>
+
+  <div id="start">
+    <div class="kort">
+      <h1>🎄 Grinchens verksted</h1>
+      <p id="starttekst">Laster …</p>
+      <button id="startknapp" disabled>Trykk for å starte</button>
+      <p class="taster">Mellomrom: pause · [ og ]: saktere og fortere · M: musikk · S: lydeffekter · R: start på nytt</p>
+    </div>
+  </div>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>

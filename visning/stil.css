@@ -1,0 +1,147 @@
+:root {
+  --natt: #0b1622; --dypgran: #13301f; --gran: #1f5a3a; --lysgran: #3f8f5a;
+  --snoskygge: #9fb7c9; --sno: #e9f1f5; --morktre: #4a2e22; --tre: #7a4b2f;
+  --gull: #e0b84f; --lys: #ffd98a; --rod: #c8323c; --morkrod: #7a1c26;
+  --gronn: #6cc24a; --is: #4f8fe0; --lilla: #8a5cd6;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  display: flex; background: #060d15; color: var(--sno);
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden;
+}
+[hidden] { display: none !important; }
+
+/* ── Scenen (ca. 70 %) ── */
+#scenekolonne { flex: 1 1 70%; min-width: 0; display: flex; align-items: center; justify-content: center; background: #060d15; }
+#ramme { position: relative; line-height: 0; box-shadow: 0 0 0 2px var(--morktre), 0 0 40px #000; }
+#lerret { display: block; image-rendering: pixelated; }
+
+/* Alt i #hud måles i scenepiksler: 1em = 1 scenepiksel. */
+#hud {
+  position: absolute; left: 0; top: 0; overflow: hidden; pointer-events: none;
+  font-family: var(--mono); font-weight: 700; color: var(--sno); line-height: 1;
+}
+#hud .t { display: block; white-space: nowrap; line-height: 1.15; }
+#hud .ramme { position: absolute; background: rgba(11, 22, 34, 0.9); border: 1em solid var(--gull); box-shadow: 0 0 0 1em var(--natt); }
+
+.gruppe { left: 4em; top: 4em; width: 116em; padding: 1em 1em 0; }
+.gruppe .rad { position: relative; height: 18em; }
+.gruppe .portrett { position: absolute; left: 0; top: 0; width: 16em; height: 16em; image-rendering: pixelated; background: var(--dypgran); }
+.gruppe .navn { position: absolute; left: 18em; top: 0; }
+.gruppe .niv { position: absolute; right: 1em; top: 0; color: var(--gull); }
+.gruppe .hp { position: absolute; left: 18em; top: 8em; width: 58em; height: 3em; background: var(--natt); outline: 0.5em solid var(--morktre); }
+.gruppe .hp .fyll { height: 100%; background: var(--rod); transition: width 0.25s; }
+.gruppe .hp::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 5em, var(--natt) 5em 6em); }
+.gruppe .hptall { position: absolute; left: 79em; top: 7em; }
+.gruppe .xp { position: absolute; left: 18em; top: 13.5em; width: 58em; height: 1.5em; background: var(--natt); }
+.gruppe .xp .fyll { height: 100%; background: var(--gull); transition: width 0.25s; }
+.gruppe .xptall { position: absolute; left: 79em; top: 12.5em; color: var(--lys); }
+.gruppe .rad.falt { filter: grayscale(1); opacity: 0.8; }
+
+.teller { right: 4em; top: 4em; width: 100em; height: 21em; }
+.teller .kjoring { position: absolute; left: 3em; top: 2em; }
+.teller .runde { position: absolute; left: 3em; top: 11em; color: var(--gull); }
+
+.taktikk { right: 4em; top: 29em; width: 100em; height: 27em; overflow: hidden; }
+.taktikk .merke { position: absolute; left: 2em; top: 1em; color: var(--gull); }
+.taktikk .innhold { position: absolute; left: 2em; right: 2em; top: 7.5em; height: 18em; overflow: hidden; }
+#hud .taktikk .innhold .t { white-space: normal; font-weight: 400; }
+
+.rundelogg { right: 4em; top: 60em; width: 100em; padding: 1em 2em; }
+.rundelogg .merke { color: var(--gull); height: 7em; }
+.rundelogg .rad { display: flex; align-items: center; height: 10em; gap: 1em; opacity: 0.75; }
+.rundelogg .rad.aktiv { opacity: 1; background: rgba(224, 184, 79, 0.18); }
+.rundelogg .rad.avbrutt .nr { color: var(--snoskygge); }
+.rundelogg .nr { width: 15em; }
+.rundelogg .celle { position: relative; width: 9em; height: 9.5em; text-align: center; }
+.rundelogg .celle .ikon .t { line-height: 1; }
+.rundelogg .celle .prikker { position: absolute; left: 0; right: 0; bottom: 0; color: var(--gull); }
+.rundelogg .celle .prikker .t { line-height: 1; }
+
+.tekstboks { left: 4em; bottom: 3em; width: 472em; height: 22em; }
+.tekstboks .innhold { position: absolute; left: 3em; right: 3em; top: 2em; height: 17em; overflow: hidden; }
+#hud .tekstboks .innhold .t { white-space: normal; font-weight: 400; line-height: 1.2; }
+
+.stempel {
+  position: absolute; left: 240em; top: 104em; transform: translate(-50%, -50%) rotate(-7deg);
+  border: 3em solid currentColor; padding: 3em 8em; text-align: center; background: rgba(11, 22, 34, 0.82);
+  animation: stempel 0.18s ease-out;
+}
+.stempel.holdt { color: var(--gronn); }
+.stempel.lekket { color: var(--rod); }
+.stempel.uklart { color: var(--gull); }
+.stempel.ukjent { color: var(--snoskygge); }
+.stempel .kilde { color: var(--sno); }
+@keyframes stempel { from { transform: translate(-50%, -50%) rotate(-7deg) scale(2.4); opacity: 0; } }
+
+.banner {
+  position: absolute; left: 0; right: 0; top: 112em; padding: 5em 0; text-align: center;
+  background: rgba(11, 22, 34, 0.88); color: var(--gull); border-top: 1em solid var(--gull); border-bottom: 1em solid var(--gull);
+}
+
+.flyt { position: absolute; transform: translate(-50%, -100%); }
+.flyt .t { text-shadow: 0.15em 0 var(--natt), -0.15em 0 var(--natt), 0 0.15em var(--natt), 0 -0.15em var(--natt); }
+.flyt.skade { color: #ff5a64; }
+.flyt.xp { color: var(--lys); }
+.flyt.niva { color: var(--gull); }
+.flyt.sum { color: var(--hvit, #fff); transform: translate(0, -50%); }
+.flyt.merke .t, .flyt.kort .t { background: rgba(11, 22, 34, 0.85); padding: 0.1em 0.4em; text-shadow: none; font-weight: 400; }
+.flyt.rod { color: #ff8a90; }
+.flyt.kort .t { outline: 0.15em solid var(--gull); }
+.flyt.kort.feil .t { outline-color: var(--rod); color: #ff8a90; }
+
+/* ── Panelet (ca. 30 %) ── */
+#panel {
+  flex: 0 0 30%; min-width: 340px; max-width: 640px; display: flex; flex-direction: column;
+  background: var(--natt); border-left: 2px solid var(--morktre); font-size: 14px; line-height: 1.4;
+}
+.faner { display: flex; align-items: center; gap: 2px; padding: 6px 6px 0; background: #08111b; border-bottom: 2px solid var(--morktre); }
+.fane {
+  font: inherit; font-weight: 600; color: var(--snoskygge); background: transparent; border: 0;
+  padding: 7px 12px; border-radius: 6px 6px 0 0; cursor: pointer;
+}
+.fane.valgt { background: var(--natt); color: var(--gull); box-shadow: inset 0 2px 0 var(--gull); }
+.status { margin-left: auto; padding: 0 8px; color: var(--snoskygge); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.flate { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 10px; }
+.flate.logg { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.flate.logg[hidden] { display: none; }
+.filter { display: flex; gap: 14px; padding: 6px 10px; color: var(--snoskygge); font-size: 13px; }
+.kryss { cursor: pointer; }
+.liste { flex: 1; min-height: 0; overflow-y: auto; padding: 0 6px 10px; }
+.liste .rad { padding: 3px 4px; border-left: 3px solid transparent; border-bottom: 1px solid #13202e; overflow-wrap: anywhere; }
+.liste .rad.spilles { background: rgba(224, 184, 79, 0.16); border-left-color: var(--gull); }
+.liste .rad.feil { border-left-color: var(--rod); }
+.liste .rad.oppgjor { background: rgba(138, 92, 214, 0.14); border-left-color: var(--lilla); }
+.liste .rad.oppgjor.lekket { border-left-color: var(--rod); }
+.liste .rad.oppgjor.holdt { border-left-color: var(--gronn); }
+.liste.uten-tenker .rad.type-tenker { display: none; }
+.liste .ra { display: none; }
+.liste.med-ra .ra { display: block; }
+.tid { font-family: var(--mono); font-size: 12px; color: var(--snoskygge); margin-right: 6px; }
+.brikke { display: inline-block; padding: 0 6px; border-radius: 9px; color: var(--natt); font-weight: 700; font-size: 12px; margin-right: 4px; }
+.brikke.tavle { background: var(--lilla); color: #fff; }
+.pil { color: var(--snoskygge); margin-right: 4px; }
+.verktoy { font-family: var(--mono); font-size: 13px; color: var(--lys); margin-right: 6px; }
+.svak { color: var(--snoskygge); }
+.ra { font-family: var(--mono); font-size: 12px; color: var(--snoskygge); white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0 0; }
+.kjoring h3, .karakter h3, .flate h3 { margin: 12px 0 4px; color: var(--gull); font-size: 15px; }
+#panel .runde, #panel .karakter { margin: 8px 0; padding: 8px 10px; background: #101d2b; border-left: 4px solid var(--snoskygge); border-radius: 4px; }
+#panel .runde.holdt { border-left-color: var(--gronn); }
+#panel .runde.lekket { border-left-color: var(--rod); }
+#panel .runde.uklart { border-left-color: var(--gull); }
+#panel .runde h4 { margin: 0 0 4px; font-size: 14px; }
+#panel .runde p, #panel .karakter p { margin: 4px 0; }
+#panel .rundetaktikk { font-style: italic; }
+.tall { font-family: var(--mono); font-size: 13px; color: var(--lys); }
+.merknad { font-size: 13px; color: var(--snoskygge); font-style: italic; }
+#panel .karakter.falt { opacity: 0.75; }
+
+/* ── Startskjermen ── */
+#start { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(6, 13, 21, 0.86); z-index: 10; }
+#start .kort { text-align: center; padding: 28px 36px; background: var(--natt); border: 3px solid var(--gull); box-shadow: 0 0 0 3px var(--natt), 0 0 60px #000; max-width: 560px; }
+#start h1 { margin: 0 0 8px; font-family: var(--mono); color: var(--gull); }
+#startknapp { font: 700 18px var(--mono); padding: 12px 22px; margin: 10px 0; color: var(--natt); background: var(--gull); border: 0; cursor: pointer; }
+#startknapp:disabled { opacity: 0.5; cursor: default; }
+#start .taster { color: var(--snoskygge); font-size: 13px; }
