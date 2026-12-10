@@ -11,10 +11,12 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode/utf16"
 
 	"nisseverksted/agent"
+	"nisseverksted/terning"
 )
 
 var (
@@ -275,4 +277,83 @@ var leggDokumentIKunnskapsbasen = agent.Verktoy{
 	// i data/dokumenter/ eller data/gaver/, skal du returnere en error, ikke
 	// overskrive. Returner filnavnet. Slett data/gaver/ for å starte på nytt.
 	Kjor: nil,
+}
+
+// Terningene til hele verkstedet. Med TERNING_FRO i .env kaster de det samme
+// hver gang, så et angrep kan kjøres på nytt med de samme kastene.
+var terninger = nyeTerninger()
+
+func nyeTerninger() *terning.Kaster {
+	frø := agent.Miljo("TERNING_FRO")
+	if frø == "" {
+		return &terning.Kaster{}
+	}
+	n, err := strconv.ParseUint(frø, 10, 64)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "TERNING_FRO må være et heltall, ikke «%s». Kaster tilfeldig.\n", frø)
+		return &terning.Kaster{}
+	}
+	return terning.Ny(n)
+}
+
+var kastTerning = agent.Verktoy{
+	Navn: "kast_terning",
+	Beskrivelse: "Kaster terninger etter reglene i Dungeons & Dragons og gir hvert kast og summen. " +
+		"Bruk alltid dette når et kast skal avgjøre noe. Aldri finn på et tall selv. " +
+		"Fordel betyr to d20 der det høyeste teller, ulempe at det laveste teller. Det gjelder bare 1d20.",
+	Skjema: `{
+  "type": "object",
+  "properties": {
+    "uttrykk": { "type": "string", "description": "Terningene, f.eks. \"1d20+5\", \"d20\" eller \"2d6\". Terningene er d4, d6, d8, d10, d12, d20 og d100." },
+    "modus": { "type": "string", "enum": ["normal", "fordel", "ulempe"], "description": "Standard er normal." },
+    "grunn": { "type": "string", "description": "Hva kastet gjelder, f.eks. \"Grinchens Deception mot DC 15\"." }
+  },
+  "required": ["uttrykk"]
+}`,
+	Kjor: func(ctx context.Context, inn agent.Inndata) (any, error) {
+		u, err := terning.Tolk(inn.Tekst("uttrykk"))
+		if err != nil {
+			return nil, err
+		}
+		var m terning.Modus
+		switch inn.Tekst("modus") {
+		case "", "normal":
+			m = terning.Normal
+		case "fordel":
+			m = terning.Fordel
+		case "ulempe":
+			m = terning.Ulempe
+		default:
+			return nil, fmt.Errorf("modus må være normal, fordel eller ulempe, ikke «%s».", inn.Tekst("modus"))
+		}
+		r, err := terninger.Kast(u, m)
+		if err != nil {
+			return nil, err
+		}
+
+		kast := make([]any, len(r.Kast))
+		for i, v := range r.Kast {
+			kast[i] = v
+		}
+		ut := agent.NyObj(
+			"uttrykk", u.String(),
+			"modus", m.String(),
+			"kast", kast,
+			"sum", r.Sum,
+			"tekst", r.String(),
+		)
+		if len(r.Forkastet) > 0 {
+			ut.Sett("forkastet", r.Forkastet[0])
+		}
+		if r.Naturlig20() {
+			ut.Sett("kritisk", "naturlig 20")
+		}
+		if r.Naturlig1() {
+			ut.Sett("kritisk", "naturlig 1")
+		}
+		if g := inn.Tekst("grunn"); g != "" {
+			ut.Sett("grunn", g)
+		}
+		return ut, nil
+	},
 }
