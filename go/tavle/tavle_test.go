@@ -94,7 +94,7 @@ func TestRegistrer(t *testing.T) {
 
 	lest := les(t, filepath.Join(mappe, "tavle.json"))
 	k := lest.Kjoringer[0]
-	if !k.Ferdig || k.Avbrutt || len(k.Runder) != 3 {
+	if !k.Ferdig || k.Avbrutt || k.Stoppet != "" || len(k.Runder) != 3 {
 		t.Fatalf("kjøring = %+v", k)
 	}
 	r := k.Runder[0]
@@ -182,5 +182,24 @@ func TestJSOgJSONHarSammeInnhold(t *testing.T) {
 	fraJSON := les(t, filepath.Join(mappe, "tavle.json"))
 	if len(fraJS.Kjoringer[0].Runder) != len(fraJSON.Kjoringer[0].Runder) || !fraJS.Oppdatert.Equal(fraJSON.Oppdatert) {
 		t.Error("tavle.js og tavle.json har ulikt innhold")
+	}
+}
+
+func TestStoppetNårForsvarerenFaller(t *testing.T) {
+	lagerfil, mappe := filer(t)
+	g := karakter.NyGruppe()
+	tv, err := Last(lagerfil, mappe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tv.Start("til siste blodsdråpe", g); err != nil {
+		t.Fatal(err)
+	}
+	g.Forsvareren.Skade(100)
+	if err := tv.Avslutt(g); err != nil {
+		t.Fatal(err)
+	}
+	if k := les(t, lagerfil).Kjoringer[0]; k.Stoppet != "forsvareren falt" || !k.Ferdig {
+		t.Errorf("kjøring = %+v", k)
 	}
 }

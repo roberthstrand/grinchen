@@ -40,6 +40,7 @@ type Kjoring struct {
 	Startet time.Time `json:"startet"`
 	Ferdig  bool      `json:"ferdig"`
 	Avbrutt bool      `json:"avbrutt"` // stoppet før den ble ferdig
+	Stoppet string    `json:"stoppet"` // hvorfor spillet sluttet før tiden, f.eks. "forsvareren falt", ellers ""
 	Runder  []Runde   `json:"runder"`
 }
 
@@ -209,6 +210,9 @@ func (t *Tavle) Avslutt(g *karakter.Gruppe) error {
 		return err
 	}
 	k.Ferdig = true
+	if g.Over() {
+		k.Stoppet = "forsvareren falt"
+	}
 	t.Gruppen = ark(g)
 	return t.skriv(time.Now())
 }
