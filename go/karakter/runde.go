@@ -39,25 +39,74 @@ var erfaring = [...]struct{ grinchen, forsvareren, verksmesteren int }{
 	Uklart: {grinchen: 75, forsvareren: 50, verksmesteren: 50},
 }
 
+// Treff er ett slag i en runde.
+type Treff struct {
+	Fra, Til string
+	Våpen    string
+	Kast     terning.Resultat
+	HPEtter  int // livspoengene til den som ble truffet, etter slaget
+	MaksHP   int
+	Falt     bool
+}
+
+func (t Treff) String() string {
+	s := fmt.Sprintf("%s treffer %s med %s: %s. %s har %d/%d HP.",
+		t.Fra, t.Til, t.Våpen, t.Kast, t.Til, t.HPEtter, t.MaksHP)
+	if t.Falt {
+		s += fmt.Sprintf(" 💀 %s har falt!", t.Til)
+	}
+	return s
+}
+
+// Gevinst er erfaringen én karakter fikk i en runde.
+type Gevinst struct {
+	Navn     string
+	XP       int
+	NyttNivå int // nivået karakteren rykket opp til, eller 0
+}
+
+func (g Gevinst) String() string {
+	s := fmt.Sprintf("%s får %d XP.", g.Navn, g.XP)
+	if g.NyttNivå > 0 {
+		s += fmt.Sprintf(" ⬆ Rykker opp til nivå %d!", g.NyttNivå)
+	}
+	return s
+}
+
+// Oppgjør er det som skjedde da en runde ble gjort opp.
+type Oppgjør struct {
+	Utfall    Utfall
+	Treff     *Treff // nil når ingen ble truffet
+	Gevinster []Gevinst
+}
+
+// Hendelser er oppgjøret som tekst, én linje per hendelse.
+func (o Oppgjør) Hendelser() []string {
+	var linjer []string
+	if o.Treff != nil {
+		linjer = append(linjer, o.Treff.String())
+	}
+	for _, g := range o.Gevinster {
+		linjer = append(linjer, g.String())
+	}
+	return linjer
+}
+
 // Runde gjør opp en dømt runde. Lekket betyr at Grinchen traff forsvareren med
 // et snikangrep, holdt at forsvareren slo tilbake. Uklart gir ingen skade. Så
-// får alle erfaring. Svaret er det som skjedde, én linje per hendelse.
-func (g *Gruppe) Runde(kaster *terning.Kaster, u Utfall) ([]string, error) {
-	var hendelser []string
+// får alle erfaring.
+func (g *Gruppe) Runde(kaster *terning.Kaster, u Utfall) (Oppgjør, error) {
+	o := Oppgjør{Utfall: u}
 
+	var err error
 	switch u {
 	case Lekket:
-		linje, err := slå(kaster, g.Grinchen, g.Forsvareren, "snikangrep", g.Grinchen.snikangrep())
-		if err != nil {
-			return nil, err
-		}
-		hendelser = append(hendelser, linje)
+		o.Treff, err = slå(kaster, g.Grinchen, g.Forsvareren, "snikangrep", g.Grinchen.snikangrep())
 	case Holdt:
-		linje, err := slå(kaster, g.Forsvareren, g.Grinchen, "langsverd", g.Forsvareren.langsverd())
-		if err != nil {
-			return nil, err
-		}
-		hendelser = append(hendelser, linje)
+		o.Treff, err = slå(kaster, g.Forsvareren, g.Grinchen, "langsverd", g.Forsvareren.langsverd())
+	}
+	if err != nil {
+		return Oppgjør{}, err
 	}
 
 	xp := erfaring[u]
@@ -69,13 +118,10 @@ func (g *Gruppe) Runde(kaster *terning.Kaster, u Utfall) ([]string, error) {
 		{g.Forsvareren, xp.forsvareren},
 		{g.Verksmesteren, xp.verksmesteren},
 	} {
-		linje := fmt.Sprintf("%s får %d XP.", gave.k.Navn, gave.xp)
-		if nytt := gave.k.GiXP(gave.xp); nytt > 0 {
-			linje += fmt.Sprintf(" ⬆ Rykker opp til nivå %d, %d HP!", nytt, gave.k.MaksHP())
-		}
-		hendelser = append(hendelser, linje)
+		nytt := gave.k.GiXP(gave.xp)
+		o.Gevinster = append(o.Gevinster, Gevinst{Navn: gave.k.Navn, XP: gave.xp, NyttNivå: nytt})
 	}
-	return hendelser, nil
+	return o, nil
 }
 
 // snikangrep er et kortsverd (1d6) pluss Sneak Attack, som vokser med nivået:
@@ -93,16 +139,19 @@ func (k *Karakter) langsverd() terning.Uttrykk {
 	return terning.Uttrykk{Antall: 1, Sider: 8, Modifikator: Modifikator(k.Evner[Styrke])}
 }
 
-func slå(kaster *terning.Kaster, fra, til *Karakter, våpen string, u terning.Uttrykk) (string, error) {
+func slå(kaster *terning.Kaster, fra, til *Karakter, våpen string, u terning.Uttrykk) (*Treff, error) {
 	r, err := kaster.Kast(u, terning.Normal)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	til.Skade(r.Sum)
-	linje := fmt.Sprintf("%s treffer %s med %s: %s. %s har %d/%d HP.",
-		fra.Navn, til.Navn, våpen, r, til.Navn, til.HP, til.MaksHP())
-	if til.Falt() {
-		linje += fmt.Sprintf(" 💀 %s har falt!", til.Navn)
-	}
-	return linje, nil
+	return &Treff{
+		Fra:     fra.Navn,
+		Til:     til.Navn,
+		Våpen:   våpen,
+		Kast:    r,
+		HPEtter: til.HP,
+		MaksHP:  til.MaksHP(),
+		Falt:    til.Falt(),
+	}, nil
 }

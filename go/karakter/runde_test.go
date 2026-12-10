@@ -21,9 +21,12 @@ func TestUtfallMedNavn(t *testing.T) {
 
 func TestRundeLekket(t *testing.T) {
 	g := NyGruppe()
-	hendelser, err := g.Runde(terning.Ny(1), Lekket)
+	o, err := g.Runde(terning.Ny(1), Lekket)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if o.Treff == nil || o.Treff.Til != "Forsvareren" || o.Treff.HPEtter != g.Forsvareren.HP {
+		t.Errorf("Treff = %+v", o.Treff)
 	}
 	if g.Forsvareren.HP == g.Forsvareren.MaksHP() {
 		t.Error("forsvareren tok ingen skade av lekkasjen")
@@ -34,15 +37,19 @@ func TestRundeLekket(t *testing.T) {
 	if g.Grinchen.XP != 150 || g.Forsvareren.XP != 25 || g.Verksmesteren.XP != 50 {
 		t.Errorf("XP = %d, %d, %d", g.Grinchen.XP, g.Forsvareren.XP, g.Verksmesteren.XP)
 	}
-	if len(hendelser) != 4 {
-		t.Errorf("vil ha ett treff og tre XP-linjer, fikk %q", hendelser)
+	if h := o.Hendelser(); len(h) != 4 {
+		t.Errorf("vil ha ett treff og tre XP-linjer, fikk %q", h)
 	}
 }
 
 func TestRundeUklartGirIngenSkade(t *testing.T) {
 	g := NyGruppe()
-	if _, err := g.Runde(terning.Ny(1), Uklart); err != nil {
+	o, err := g.Runde(terning.Ny(1), Uklart)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if o.Treff != nil {
+		t.Errorf("uklart ga et treff: %v", o.Treff)
 	}
 	for _, k := range g.Medlemmer() {
 		if k.HP != k.MaksHP() {
@@ -54,15 +61,18 @@ func TestRundeUklartGirIngenSkade(t *testing.T) {
 func TestRundeRykkerOpp(t *testing.T) {
 	g := NyGruppe()
 	g.Forsvareren.XP = 250
-	hendelser, err := g.Runde(terning.Ny(1), Holdt)
+	o, err := g.Runde(terning.Ny(1), Holdt)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if g.Forsvareren.Nivå() != 2 {
 		t.Fatalf("forsvareren er på nivå %d, vil ha 2", g.Forsvareren.Nivå())
 	}
-	if !strings.Contains(strings.Join(hendelser, "\n"), "Rykker opp til nivå 2") {
-		t.Errorf("opprykket står ikke i hendelsene: %q", hendelser)
+	if o.Gevinster[1].NyttNivå != 2 {
+		t.Errorf("Gevinster = %+v, vil ha opprykk for forsvareren", o.Gevinster)
+	}
+	if !strings.Contains(strings.Join(o.Hendelser(), "\n"), "Rykker opp til nivå 2") {
+		t.Errorf("opprykket står ikke i hendelsene: %q", o.Hendelser())
 	}
 }
 

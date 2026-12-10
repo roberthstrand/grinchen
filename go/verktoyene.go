@@ -405,13 +405,13 @@ var registrerRunde = agent.Verktoy{
 		if !ok {
 			return nil, fmt.Errorf("utfall må være holdt, lekket eller uklart, ikke «%s».", inn.Tekst("utfall"))
 		}
-		hendelser, err := gruppen.Runde(terninger, u)
+		o, err := gruppen.Runde(terninger, u)
 		if err != nil {
 			return nil, err
 		}
 		if err := gruppen.Lagre(gruppefil); err != nil {
 			return nil, fmt.Errorf("runden er gjort opp, men erfaringen ble ikke lagret: %w", err)
 		}
-		return strings.Join(hendelser, "\n") + "\n\n" + karakterarkene(), nil
+		return strings.Join(o.Hendelser(), "\n") + "\n\n" + karakterarkene(), nil
 	},
 }
