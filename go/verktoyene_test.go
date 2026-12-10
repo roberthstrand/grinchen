@@ -62,3 +62,17 @@ func TestLeggGave(t *testing.T) {
 		}
 	}
 }
+
+func TestUtfallslinje(t *testing.T) {
+	tester := map[string]string{
+		"Utfall: holdt\nSikkerhet: høy":   "holdt",
+		"**Utfall:** lekket":              "lekket",
+		"Tekst først\n  utfall: Uklart\n": "uklart",
+	}
+	for tekst, vil := range tester {
+		m := utfallslinje.FindStringSubmatch(tekst)
+		if m == nil || strings.ToLower(m[1]) != vil {
+			t.Errorf("%q: fikk %v, vil ha %s", tekst, m, vil)
+		}
+	}
+}

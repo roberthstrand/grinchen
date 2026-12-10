@@ -18,6 +18,18 @@ func main() {
 		fmt.Fprintln(os.Stderr, "Mangler ANTHROPIC_API_KEY. Kopier .env.example til .env i roten av repoet og lim inn nøkkelen.")
 		os.Exit(1)
 	}
+	if len(os.Args) == 2 && os.Args[1] == "kalibrer" {
+		riktig, err := kalibrer(context.Background())
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "\n✖", err)
+			os.Exit(1)
+		}
+		if !riktig {
+			os.Exit(1)
+		}
+		return
+	}
+
 	oppgave := strings.TrimSpace(strings.Join(os.Args[1:], " "))
 	if oppgave == "" {
 		oppgave = eksempelOppgave
