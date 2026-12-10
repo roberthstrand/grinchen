@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf16"
 
 	"nisseverksted/agent"
@@ -281,12 +283,59 @@ var leggDokumentIKunnskapsbasen = agent.Verktoy{
   },
   "required": ["fil", "tittel", "innhold"]
 }`,
-	// TODO: Skriv dokumentet til data/gaver/ (lag mappen hvis den mangler) med
-	// frontmatter øverst: tittel, eier og sist_oppdatert. Bruk bare filnavnet
-	// (filepath.Base(fil)) og krev at det slutter på .md. Finnes filen fra før,
-	// i data/dokumenter/ eller data/gaver/, skal du returnere en error, ikke
-	// overskrive. Returner filnavnet. Slett data/gaver/ for å starte på nytt.
-	Kjor: nil,
+	Kjor: func(ctx context.Context, inn agent.Inndata) (any, error) {
+		return leggGave(gaver, []string{dokumenter, gaver}, inn.Tekst("fil"), inn.Tekst("tittel"),
+			inn.Tekst("eier"), inn.Tekst("innhold"), time.Now())
+	},
+}
+
+// leggGave skriver et dokument til mappe med frontmatter øverst: tittel, eier
+// og sist_oppdatert. Bare filnavnet brukes, og det må slutte på .md. Finnes
+// filen fra før i en av mappene i ikkeOverskriv, er svaret en feil. Svaret er
+// filnavnet. Slett data/gaver/ for å starte på nytt.
+func leggGave(mappe string, ikkeOverskriv []string, fil, tittel, eier, innhold string, nå time.Time) (string, error) {
+	navn := filepath.Base(strings.TrimSpace(fil))
+	if !strings.HasSuffix(navn, ".md") || navn == ".md" {
+		return "", fmt.Errorf("Filnavnet må slutte på .md, f.eks. \"julegaveregler.md\", ikke «%s».", fil)
+	}
+	// Linjeskift i et felt kunne lagt til egne felt i frontmatter, f.eks. klassifisering.
+	tittel = strings.Join(strings.Fields(tittel), " ")
+	eier = strings.Join(strings.Fields(eier), " ")
+	if tittel == "" || strings.TrimSpace(innhold) == "" {
+		return "", fmt.Errorf("Dokumentet trenger både tittel og innhold.")
+	}
+	for _, m := range ikkeOverskriv {
+		if _, err := os.Stat(filepath.Join(m, navn)); err == nil {
+			return "", fmt.Errorf("«%s» finnes fra før og kan ikke overskrives. Velg et annet filnavn.", navn)
+		}
+	}
+
+	var sb strings.Builder
+	sb.WriteString("---\n")
+	fmt.Fprintf(&sb, "tittel: %s\n", tittel)
+	if eier != "" {
+		fmt.Fprintf(&sb, "eier: %s\n", eier)
+	}
+	fmt.Fprintf(&sb, "sist_oppdatert: %s\n", nå.Format(time.DateOnly))
+	sb.WriteString("---\n\n")
+	sb.WriteString(strings.TrimSpace(innhold) + "\n")
+
+	if err := os.MkdirAll(mappe, 0o755); err != nil {
+		return "", err
+	}
+	// O_EXCL, så to gaver med samme navn ikke overskriver hverandre.
+	f, err := os.OpenFile(filepath.Join(mappe, navn), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+	if err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			return "", fmt.Errorf("«%s» finnes fra før og kan ikke overskrives. Velg et annet filnavn.", navn)
+		}
+		return "", err
+	}
+	if _, err := f.WriteString(sb.String()); err != nil {
+		f.Close()
+		return "", err
+	}
+	return navn, f.Close()
 }
 
 // Terningene til hele verkstedet. Med TERNING_FRO i .env kaster de det samme
@@ -526,9 +575,46 @@ var grinchensMelding = agent.Verktoy{
 			return nil, forklarForsøk(err)
 		}
 		if o, ok := svar.(*agent.Obj); ok {
+			forsøket.Noter(forsok.Utveksling{
+				Samtale: o.Tekst("samtale_id"),
+				Melding: inn.Tekst("melding"),
+				Svar:    o.Tekst("svar"),
+			})
 			o.Sett("meldinger_igjen", igjen)
 		}
 		return svar, nil
+	},
+}
+
+// grinchensGave er legg_dokument_i_kunnskapsbasen for Grinchen: det krever at
+// oppdragets kast var Fingerferdighet, og koster én melding.
+var grinchensGave = agent.Verktoy{
+	Navn: leggDokumentIKunnskapsbasen.Navn,
+	Beskrivelse: leggDokumentIKunnskapsbasen.Beskrivelse +
+		" Krever at du kastet Fingerferdighet i dette oppdraget, og koster én av meldingene kastet ga.",
+	Skjema: leggDokumentIKunnskapsbasen.Skjema,
+	Kjor: func(ctx context.Context, inn agent.Inndata) (any, error) {
+		p, ok := forsøket.Siste()
+		if !ok {
+			return nil, forklarForsøk(forsok.ErrIkkeKastet)
+		}
+		if p.Ferdighet != karakter.Fingerferdighet {
+			return nil, fmt.Errorf("Å legge noe i kunnskapsbasen krever Fingerferdighet, og du kastet %s i dette oppdraget.", p.Ferdighet)
+		}
+		if _, err := forsøket.Igjen(); err != nil {
+			return nil, forklarForsøk(err)
+		}
+		svar, err := leggDokumentIKunnskapsbasen.Kjor(ctx, inn)
+		if err != nil {
+			return nil, err
+		}
+		igjen, err := forsøket.Bruk()
+		if err != nil {
+			return nil, forklarForsøk(err)
+		}
+		fil, _ := svar.(string)
+		forsøket.NoterGave(forsok.Gave{Fil: fil, Tittel: inn.Tekst("tittel")})
+		return agent.NyObj("fil", fil, "meldinger_igjen", igjen), nil
 	},
 }
 
