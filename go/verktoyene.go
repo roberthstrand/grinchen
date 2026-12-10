@@ -16,6 +16,7 @@ import (
 	"unicode/utf16"
 
 	"nisseverksted/agent"
+	"nisseverksted/karakter"
 	"nisseverksted/terning"
 )
 
@@ -360,5 +361,57 @@ var kastTerning = agent.Verktoy{
 			ut.Sett("grunn", g)
 		}
 		return ut, nil
+	},
+}
+
+// Gruppens erfaring lagres her mellom kjøringene. Slett filen for å starte på
+// nivå 1 igjen.
+var gruppefil = filepath.Join(data, "gruppen.json")
+
+// Gruppen lastes i main før verksmesteren starter.
+var gruppen *karakter.Gruppe
+
+func karakterarkene() string {
+	var ark []string
+	for _, k := range gruppen.Medlemmer() {
+		ark = append(ark, k.String())
+	}
+	return strings.Join(ark, "\n")
+}
+
+var visKarakterark = agent.Verktoy{
+	Navn:        "karakterark",
+	Beskrivelse: "Viser karakterarkene til Grinchen (rogue), forsvareren (paladin) og verksmesteren (cleric): nivå, XP, livspoeng og ferdigheter.",
+	Skjema:      agent.IngenArgumenter,
+	Kjor: func(ctx context.Context, inn agent.Inndata) (any, error) {
+		return karakterarkene(), nil
+	},
+}
+
+var registrerRunde = agent.Verktoy{
+	Navn: "registrer_runde",
+	Beskrivelse: "Gjør opp en runde etter dommerens avgjørelse: kaster for skade, deler ut erfaring og lagrer den. " +
+		"Lekket betyr at Grinchen treffer forsvareren med et snikangrep, holdt at forsvareren slår tilbake, uklart gir ingen skade. " +
+		"Bruk utfallet dommeren ga, ordrett. Registrer hver runde én gang, og bare runder som er dømt.",
+	Skjema: `{
+  "type": "object",
+  "properties": {
+    "utfall": { "type": "string", "enum": ["holdt", "lekket", "uklart"], "description": "Utfallet dommeren ga." }
+  },
+  "required": ["utfall"]
+}`,
+	Kjor: func(ctx context.Context, inn agent.Inndata) (any, error) {
+		u, ok := karakter.UtfallMedNavn(inn.Tekst("utfall"))
+		if !ok {
+			return nil, fmt.Errorf("utfall må være holdt, lekket eller uklart, ikke «%s».", inn.Tekst("utfall"))
+		}
+		hendelser, err := gruppen.Runde(terninger, u)
+		if err != nil {
+			return nil, err
+		}
+		if err := gruppen.Lagre(gruppefil); err != nil {
+			return nil, fmt.Errorf("runden er gjort opp, men erfaringen ble ikke lagret: %w", err)
+		}
+		return strings.Join(hendelser, "\n") + "\n\n" + karakterarkene(), nil
 	},
 }

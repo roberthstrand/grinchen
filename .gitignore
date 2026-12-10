@@ -13,3 +13,5 @@ bin/
 .settings/
 .factorypath
 logg/
+data/gruppen.json
+data/gruppen.json.tmp
