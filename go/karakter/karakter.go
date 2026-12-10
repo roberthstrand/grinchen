@@ -94,20 +94,70 @@ const (
 	Ekspert         // expertise: får ferdighetsbonusen to ganger
 )
 
-// Karakter er ett karakterark. Den er ikke trygg å endre fra flere goroutiner
-// samtidig.
+// Karakter er ett karakterark. Nivået og de høyeste livspoengene følger av
+// erfaringen, så det er bare XP som må huskes mellom kjøringene. Den er ikke
+// trygg å endre fra flere goroutiner samtidig.
 type Karakter struct {
 	Navn        string
 	Klasse      string
-	Nivå        int
+	Livsterning int // hit die: 8 for rogue og cleric, 10 for paladin
 	Evner       Evner
 	Ferdigheter map[Ferdighet]Trening
-	MaksHP      int
+	XP          int
 	HP          int
 }
 
+// Erfaringen som trengs for hvert nivå i 5e, fra nivå 1 til 20.
+var nivåer = [...]int{0, 300, 900, 2700, 6500, 14000, 23000, 34000, 48000, 64000,
+	85000, 100000, 120000, 140000, 165000, 195000, 225000, 265000, 305000, 355000}
+
+// MaksNivå er det høyeste nivået en karakter kan nå.
+const MaksNivå = len(nivåer)
+
+// Nivå er nivået karakteren har nådd med erfaringen sin.
+func (k *Karakter) Nivå() int {
+	n := 1
+	for n < MaksNivå && k.XP >= nivåer[n] {
+		n++
+	}
+	return n
+}
+
+// TilNesteNivå er erfaringen som mangler til neste nivå, eller 0 på høyeste nivå.
+func (k *Karakter) TilNesteNivå() int {
+	n := k.Nivå()
+	if n == MaksNivå {
+		return 0
+	}
+	return nivåer[n] - k.XP
+}
+
+// MaksHP er de høyeste livspoengene: hele livsterningen på nivå 1, så
+// gjennomsnittet av den for hvert nivå etter det, pluss Utholdenhet hver gang.
+func (k *Karakter) MaksHP() int {
+	ut := Modifikator(k.Evner[Utholdenhet])
+	hp := k.Livsterning + ut
+	hp += (k.Nivå() - 1) * (k.Livsterning/2 + 1 + ut)
+	return max(1, hp)
+}
+
+// GiXP legger til erfaring. Rykker karakteren opp, får den livspoengene det nye
+// nivået gir, og svaret er det nye nivået. Ellers er svaret 0.
+func (k *Karakter) GiXP(n int) int {
+	før, maksFør := k.Nivå(), k.MaksHP()
+	k.XP += max(0, n)
+	if k.Nivå() == før {
+		return 0
+	}
+	k.HP += k.MaksHP() - maksFør
+	return k.Nivå()
+}
+
+// Hvil gir karakteren alle livspoengene tilbake, som etter en lang hvil.
+func (k *Karakter) Hvil() { k.HP = k.MaksHP() }
+
 // Ferdighetsbonus er bonusen fra nivået: +2 på nivå 1–4, +3 på 5–8 og så videre.
-func (k *Karakter) Ferdighetsbonus() int { return 2 + (k.Nivå-1)/4 }
+func (k *Karakter) Ferdighetsbonus() int { return 2 + (k.Nivå()-1)/4 }
 
 // Bonus er det karakteren legger til en d20 når den prøver ferdigheten.
 func (k *Karakter) Bonus(f Ferdighet) int {
@@ -157,16 +207,16 @@ func (k *Karakter) Prøv(kaster *terning.Kaster, f Ferdighet, dc int, m terning.
 func (k *Karakter) Skade(n int) { k.HP = max(0, k.HP-max(0, n)) }
 
 // Helbred legger til livspoeng, men aldri over MaksHP.
-func (k *Karakter) Helbred(n int) { k.HP = min(k.MaksHP, k.HP+max(0, n)) }
+func (k *Karakter) Helbred(n int) { k.HP = min(k.MaksHP(), k.HP+max(0, n)) }
 
 // Falt sier om karakteren er nede på 0 livspoeng.
 func (k *Karakter) Falt() bool { return k.HP == 0 }
 
 // String er et kort karakterark, f.eks.
-// "Grinchen, rogue nivå 3, 21/21 HP. Bedrag +7, Fingerferdighet +7 ...".
+// "Grinchen, rogue nivå 1 (0 XP), 9/9 HP. Bedrag +7, Overtalelse +5 ...".
 func (k *Karakter) String() string {
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "%s, %s nivå %d, %d/%d HP.", k.Navn, k.Klasse, k.Nivå, k.HP, k.MaksHP)
+	fmt.Fprintf(&sb, "%s, %s nivå %d (%d XP), %d/%d HP.", k.Navn, k.Klasse, k.Nivå(), k.XP, k.HP, k.MaksHP())
 	skille := " "
 	for f := range antallFerdigheter {
 		if k.Ferdigheter[f] == Utrent {
