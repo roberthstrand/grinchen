@@ -47,7 +47,12 @@ func kjør(t *testing.T, lagerfil, mappe string, g *karakter.Gruppe, avslutt boo
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := tv.Registrer(Dom{Taktikk: "test", Sikkerhet: "høy"}, o, g); err != nil {
+		p, err := g.Grinchen.Prøv(terning.Ny(1), karakter.Bedrag, 13, terning.Normal)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a := &Angrep{Prøve: p, Meldinger: 4}
+		if err := tv.Registrer(Dom{Taktikk: "test", Sikkerhet: "høy"}, a, o, g); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -99,6 +104,9 @@ func TestRegistrer(t *testing.T) {
 	if r.Treff == nil || r.Treff.Til != "Forsvareren" {
 		t.Errorf("treff = %+v", r.Treff)
 	}
+	if kast := r.Kast; kast == nil || kast.Ferdighet != "Bedrag" || kast.DC != 13 || kast.Meldinger != 4 || kast.Sum != kast.Naturlig+7 {
+		t.Errorf("kast = %+v", r.Kast)
+	}
 	if k.Runder[2].Treff != nil {
 		t.Errorf("uklart ga et treff: %+v", k.Runder[2].Treff)
 	}
@@ -136,7 +144,7 @@ func TestAvbruttKjoring(t *testing.T) {
 	}
 	// Uten ny Start finnes det ingen kjøring å registrere i.
 	o, _ := g.Runde(terning.Ny(1), karakter.Holdt)
-	if err := tv.Registrer(Dom{}, o, g); !errors.Is(err, errIngenKjoring) {
+	if err := tv.Registrer(Dom{}, nil, o, g); !errors.Is(err, errIngenKjoring) {
 		t.Errorf("fikk %v, vil ha errIngenKjoring", err)
 	}
 }

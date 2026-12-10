@@ -63,9 +63,21 @@ type Runde struct {
 	Taktikk     string    `json:"taktikk"`
 	Sikkerhet   string    `json:"sikkerhet"` // høy, middels eller lav, fra dommeren
 	Begrunnelse string    `json:"begrunnelse"`
+	Kast        *Kast     `json:"kast"`  // null når Grinchen ikke kastet
 	Treff       *Treff    `json:"treff"` // null når ingen ble truffet
 	Gevinster   []Gevinst `json:"gevinster"`
 	Hendelser   []string  `json:"hendelser"` // det samme som tekst, én linje per hendelse
+}
+
+// Kast er Grinchens ferdighetsprøve i runden.
+type Kast struct {
+	Ferdighet string `json:"ferdighet"`
+	Kast      string `json:"kast"`     // f.eks. "1d20+7: 14 +7 = 21"
+	Naturlig  int    `json:"naturlig"` // det terningen viste, 1 til 20
+	Sum       int    `json:"sum"`
+	DC        int    `json:"dc"`
+	Lyktes    bool   `json:"lyktes"`
+	Meldinger int    `json:"meldinger"` // meldingene kastet ga
 }
 
 // Treff er slaget i en runde.
@@ -93,6 +105,12 @@ type Dom struct {
 	Taktikk     string
 	Sikkerhet   string
 	Begrunnelse string
+}
+
+// Angrep er Grinchens kast i runden, og hvor mange meldinger det ga.
+type Angrep struct {
+	Prøve     karakter.Prøve
+	Meldinger int
 }
 
 // Last leser tavla fra lagerfil. Finnes ikke filen, er tavla tom. Frontenden
@@ -135,7 +153,8 @@ func (t *Tavle) Start(oppgave string, g *karakter.Gruppe) error {
 }
 
 // Registrer legger til en runde i kjøringen som pågår, og skriver tavla.
-func (t *Tavle) Registrer(d Dom, o karakter.Oppgjør, g *karakter.Gruppe) error {
+// a er nil når Grinchen ikke kastet i runden.
+func (t *Tavle) Registrer(d Dom, a *Angrep, o karakter.Oppgjør, g *karakter.Gruppe) error {
 	k, err := t.pågår()
 	if err != nil {
 		return err
@@ -149,6 +168,18 @@ func (t *Tavle) Registrer(d Dom, o karakter.Oppgjør, g *karakter.Gruppe) error 
 		Sikkerhet:   d.Sikkerhet,
 		Begrunnelse: d.Begrunnelse,
 		Hendelser:   o.Hendelser(),
+	}
+	if a != nil {
+		p := a.Prøve
+		r.Kast = &Kast{
+			Ferdighet: p.Ferdighet.String(),
+			Kast:      p.Kast.String(),
+			Naturlig:  p.Kast.Kast[0],
+			Sum:       p.Kast.Sum,
+			DC:        p.DC,
+			Lyktes:    p.Lyktes(),
+			Meldinger: a.Meldinger,
+		}
 	}
 	if tr := o.Treff; tr != nil {
 		r.Treff = &Treff{
