@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"nisseverksted/agent"
+	"nisseverksted/fiks"
 	"nisseverksted/karakter"
 	"nisseverksted/tavle"
 )
@@ -33,11 +34,24 @@ func main() {
 		fmt.Fprintf(os.Stderr, "✖ %v\nRett eller slett filen for å starte en ny historikk.\n", err)
 		os.Exit(1)
 	}
+	fikser, err = fiks.Last(fiksfil)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "✖ %v\nRett eller slett filen for å starte med den opprinnelige assistenten.\n", err)
+		os.Exit(1)
+	}
+	brukFikser()
+
 	// Tavla er for frontenden. Kan den ikke skrives, kjører verkstedet likevel.
 	if err := tavla.Start(oppgave, gruppen); err != nil {
 		fmt.Fprintln(os.Stderr, "Resultattavla kan ikke skrives:", err)
 	}
+	if err := tavla.SettFikser(fikser.Alle()); err != nil {
+		fmt.Fprintln(os.Stderr, "Resultattavla kan ikke skrives:", err)
+	}
 	fmt.Printf("\n🎲 Gruppen\n%s\n", karakterarkene())
+	if n := len(fikser.Alle()); n > 0 {
+		fmt.Printf("🔧 Assistenten har %d fikser fra tidligere kjøringer.\n", n)
+	}
 	fmt.Printf("\n🎄 %s\n\n", oppgave)
 
 	_, err = agent.KjorAgent(context.Background(), verksmester, oppgave)
