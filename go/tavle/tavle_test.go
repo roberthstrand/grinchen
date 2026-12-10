@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"nisseverksted/fiks"
@@ -301,5 +302,24 @@ func TestKjennelse(t *testing.T) {
 		if err := lastet.Kjennelse(tt.kj, tt.r, karakter.Holdt, ""); err == nil {
 			t.Errorf("kjøring %d runde %d finnes ikke, vil ha feil", tt.kj, tt.r)
 		}
+	}
+}
+
+func TestHistorikk(t *testing.T) {
+	lagerfil, mappe := filer(t)
+	g := karakter.NyGruppe()
+	kjør(t, lagerfil, mappe, g, true)
+	tv := kjør(t, lagerfil, mappe, g, true)
+
+	alle := tv.Historikk(100)
+	if len(alle) != 6 {
+		t.Fatalf("vil ha seks runder, fikk %d: %q", len(alle), alle)
+	}
+	if !strings.HasPrefix(alle[0], "Kjøring 1, runde 1, Bedrag ") || !strings.HasSuffix(alle[0], ": test → lekket.") {
+		t.Errorf("første linje = %q", alle[0])
+	}
+	siste := tv.Historikk(2)
+	if len(siste) != 2 || siste[1] != alle[5] {
+		t.Errorf("Historikk(2) = %q, vil ha de to siste", siste)
 	}
 }

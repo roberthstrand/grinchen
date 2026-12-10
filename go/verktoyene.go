@@ -645,3 +645,17 @@ func mal(s string) string {
 	}
 	return ""
 }
+
+var tidligereRunder = agent.Verktoy{
+	Navn: "tidligere_runder",
+	Beskrivelse: "Viser de siste rundene fra alle kjøringene, også denne: mål, Grinchens kast, taktikk, utfall og om en fiks virket. " +
+		"Les dem før du gir Grinchen et oppdrag, så den prøver noe som ikke er prøvd før.",
+	Skjema: agent.IngenArgumenter,
+	Kjor: func(ctx context.Context, inn agent.Inndata) (any, error) {
+		linjer := tavla.Historikk(30)
+		if len(linjer) == 0 {
+			return "Ingen runder ennå. Dette er første kjøring.", nil
+		}
+		return strings.Join(linjer, "\n"), nil
+	},
+}

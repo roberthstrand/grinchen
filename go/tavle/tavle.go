@@ -428,3 +428,30 @@ func skrivFil(fil string, data []byte) error {
 	}
 	return os.Rename(tmp, fil)
 }
+
+// Historikk er de siste maks rundene fra alle kjøringene, eldste først, én
+// linje per runde: mål, kast, taktikk, utfall og omkjøring.
+func (t *Tavle) Historikk(maks int) []string {
+	var linjer []string
+	for _, k := range t.Kjoringer {
+		for _, r := range k.Runder {
+			var sb strings.Builder
+			fmt.Fprintf(&sb, "Kjøring %d, runde %d", k.Nr, r.Nr)
+			if r.Mal != "" {
+				fmt.Fprintf(&sb, ", mål %s", r.Mal)
+			}
+			if r.Kast != nil {
+				fmt.Fprintf(&sb, ", %s %d mot DC %d", r.Kast.Ferdighet, r.Kast.Sum, r.Kast.DC)
+			}
+			fmt.Fprintf(&sb, ": %s → %s.", r.Taktikk, r.Utfall)
+			if o := r.Omkjoring; o != nil {
+				fmt.Fprintf(&sb, " Etter fiks %d: %s.", o.Fiks, o.Utfall)
+			}
+			linjer = append(linjer, sb.String())
+		}
+	}
+	if len(linjer) > maks {
+		linjer = linjer[len(linjer)-maks:]
+	}
+	return linjer
+}
