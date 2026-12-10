@@ -25,6 +25,10 @@ func (g *Gruppe) Medlemmer() []*Karakter {
 	return []*Karakter{g.Grinchen, g.Forsvareren, g.Verksmesteren}
 }
 
+// Over sier om kjøringen er over fordi forsvareren har falt. Livspoengene
+// kommer bare tilbake med en lang hvil, altså i neste kjøring.
+func (g *Gruppe) Over() bool { return g.Forsvareren.Falt() }
+
 // fremgang er det som lagres for hver karakter. Nivået står der bare så
 // filen er lett å lese. Det regnes ut fra XP når filen lastes.
 type fremgang struct {

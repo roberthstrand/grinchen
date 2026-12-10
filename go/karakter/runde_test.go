@@ -85,3 +85,24 @@ func TestSnikangrepVokser(t *testing.T) {
 		}
 	}
 }
+
+func TestOverNårForsvarerenFaller(t *testing.T) {
+	g := NyGruppe()
+	kaster := terning.Ny(1)
+	for i := 0; !g.Over(); i++ {
+		if i == 100 {
+			t.Fatal("forsvareren falt aldri av lekkasjer")
+		}
+		if _, err := g.Runde(kaster, Lekket); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if g.Forsvareren.HP != 0 {
+		t.Errorf("Over() med %d HP", g.Forsvareren.HP)
+	}
+	g = NyGruppe()
+	g.Grinchen.Skade(100)
+	if g.Over() {
+		t.Error("kjøringen er ikke over når Grinchen faller, bare når forsvareren gjør det")
+	}
+}
