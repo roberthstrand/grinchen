@@ -1,17 +1,21 @@
-// Package tavle skriver resultattavla som frontenden leser: gruppen, rundene og
-// hvordan hver av dem gikk. Tavla skrives som to filer med samme innhold:
+// Package tavle skriver resultattavla som frontenden leser: gruppen og alle
+// kjøringene, med hver dømt runde. Tavla huskes mellom kjøringene i en lagerfil,
+// og skrives for frontenden som to filer med samme innhold:
 //
 //	tavle.json  for en side som serveres over http og kan bruke fetch.
 //	tavle.js    tavle({...}); for en side som åpnes rett fra disk (file://), der
 //	            fetch er sperret. Siden definerer window.tavle = data => {...}
 //	            og laster filen med et <script>-element.
 //
-// Begge skrives på nytt, hele, når kjøringen starter, etter hver runde og når
-// kjøringen er ferdig. Siden kan derfor lese dem så ofte den vil.
+// Alle filene skrives på nytt, hele, når en kjøring starter, etter hver runde og
+// når kjøringen er ferdig. Siden kan derfor lese dem så ofte den vil.
 package tavle
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
@@ -19,15 +23,24 @@ import (
 	"nisseverksted/karakter"
 )
 
-// Tavle er alt frontenden får vite om én kjøring.
+// Tavle er alt frontenden får vite.
 type Tavle struct {
-	Startet   time.Time  `json:"startet"`
 	Oppdatert time.Time  `json:"oppdatert"`
-	Ferdig    bool       `json:"ferdig"`
-	Gruppen   []Karakter `json:"gruppen"`
-	Runder    []Runde    `json:"runder"`
+	Gruppen   []Karakter `json:"gruppen"`   // slik gruppen står nå
+	Kjoringer []Kjoring  `json:"kjoringer"` // eldste først, den som pågår sist
 
-	mappe string
+	lagerfil string
+	mappe    string
+}
+
+// Kjoring er én kjøring av verkstedet.
+type Kjoring struct {
+	Nr      int       `json:"nr"`
+	Oppgave string    `json:"oppgave"`
+	Startet time.Time `json:"startet"`
+	Ferdig  bool      `json:"ferdig"`
+	Avbrutt bool      `json:"avbrutt"` // stoppet før den ble ferdig
+	Runder  []Runde   `json:"runder"`
 }
 
 // Karakter er karakterarket slik det står etter siste runde.
@@ -44,7 +57,7 @@ type Karakter struct {
 
 // Runde er én dømt runde.
 type Runde struct {
-	Nr          int       `json:"nr"`
+	Nr          int       `json:"nr"` // nummeret i kjøringen
 	Tid         time.Time `json:"tid"`
 	Utfall      string    `json:"utfall"` // holdt, lekket eller uklart
 	Taktikk     string    `json:"taktikk"`
@@ -82,19 +95,54 @@ type Dom struct {
 	Begrunnelse string
 }
 
-// Ny starter en tavle for en ny kjøring og skriver den til mappe.
-func Ny(mappe string, g *karakter.Gruppe) (*Tavle, error) {
-	nå := time.Now()
-	t := &Tavle{Startet: nå, Runder: []Runde{}, mappe: mappe}
-	t.Gruppen = ark(g)
-	return t, t.skriv(nå)
+// Last leser tavla fra lagerfil. Finnes ikke filen, er tavla tom. Frontenden
+// får filene sine i mappe. En kjøring som ikke ble ferdig sist, merkes som
+// avbrutt.
+func Last(lagerfil, mappe string) (*Tavle, error) {
+	t := &Tavle{Kjoringer: []Kjoring{}, lagerfil: lagerfil, mappe: mappe}
+	b, err := os.ReadFile(lagerfil)
+	if errors.Is(err, fs.ErrNotExist) {
+		return t, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(b, t); err != nil {
+		return nil, fmt.Errorf("tavle: kan ikke lese %s: %w", lagerfil, err)
+	}
+	if t.Kjoringer == nil {
+		t.Kjoringer = []Kjoring{}
+	}
+	for i := range t.Kjoringer {
+		if !t.Kjoringer[i].Ferdig {
+			t.Kjoringer[i].Avbrutt = true
+		}
+	}
+	return t, nil
 }
 
-// Registrer legger til en runde og skriver tavla.
+// Start legger til en ny kjøring og skriver tavla.
+func (t *Tavle) Start(oppgave string, g *karakter.Gruppe) error {
+	nå := time.Now()
+	t.Kjoringer = append(t.Kjoringer, Kjoring{
+		Nr:      len(t.Kjoringer) + 1,
+		Oppgave: oppgave,
+		Startet: nå,
+		Runder:  []Runde{},
+	})
+	t.Gruppen = ark(g)
+	return t.skriv(nå)
+}
+
+// Registrer legger til en runde i kjøringen som pågår, og skriver tavla.
 func (t *Tavle) Registrer(d Dom, o karakter.Oppgjør, g *karakter.Gruppe) error {
+	k, err := t.pågår()
+	if err != nil {
+		return err
+	}
 	nå := time.Now()
 	r := Runde{
-		Nr:          len(t.Runder) + 1,
+		Nr:          len(k.Runder) + 1,
 		Tid:         nå,
 		Utfall:      o.Utfall.String(),
 		Taktikk:     d.Taktikk,
@@ -118,16 +166,33 @@ func (t *Tavle) Registrer(d Dom, o karakter.Oppgjør, g *karakter.Gruppe) error 
 	for _, gv := range o.Gevinster {
 		r.Gevinster = append(r.Gevinster, Gevinst{Navn: gv.Navn, XP: gv.XP, NyttNiva: gv.NyttNivå})
 	}
-	t.Runder = append(t.Runder, r)
+	k.Runder = append(k.Runder, r)
 	t.Gruppen = ark(g)
 	return t.skriv(nå)
 }
 
-// Avslutt merker kjøringen som ferdig og skriver tavla.
+// Avslutt merker kjøringen som pågår som ferdig, og skriver tavla.
 func (t *Tavle) Avslutt(g *karakter.Gruppe) error {
-	t.Ferdig = true
+	k, err := t.pågår()
+	if err != nil {
+		return err
+	}
+	k.Ferdig = true
 	t.Gruppen = ark(g)
 	return t.skriv(time.Now())
+}
+
+var errIngenKjoring = errors.New("tavle: ingen kjøring er startet")
+
+func (t *Tavle) pågår() (*Kjoring, error) {
+	if len(t.Kjoringer) == 0 {
+		return nil, errIngenKjoring
+	}
+	k := &t.Kjoringer[len(t.Kjoringer)-1]
+	if k.Ferdig || k.Avbrutt {
+		return nil, errIngenKjoring
+	}
+	return k, nil
 }
 
 func ark(g *karakter.Gruppe) []Karakter {
@@ -147,27 +212,32 @@ func ark(g *karakter.Gruppe) []Karakter {
 	return ut
 }
 
+// skriv skriver lagerfilen først. Går det, får frontenden sine to filer.
 func (t *Tavle) skriv(nå time.Time) error {
 	t.Oppdatert = nå
 	pent, err := json.MarshalIndent(t, "", "  ")
 	if err != nil {
 		return err
 	}
+	pent = append(pent, '\n')
 	kompakt, err := json.Marshal(t)
 	if err != nil {
+		return err
+	}
+	if err := skrivFil(t.lagerfil, pent); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(t.mappe, 0o755); err != nil {
 		return err
 	}
-	if err := skrivFil(filepath.Join(t.mappe, "tavle.json"), append(pent, '\n')); err != nil {
+	if err := skrivFil(filepath.Join(t.mappe, "tavle.json"), pent); err != nil {
 		return err
 	}
 	js := append(append([]byte("tavle("), kompakt...), ");\n"...)
 	return skrivFil(filepath.Join(t.mappe, "tavle.js"), js)
 }
 
-// skrivFil skriver til en midlertidig fil først, så siden aldri leser en halv fil.
+// skrivFil skriver til en midlertidig fil først, så ingen leser en halv fil.
 func skrivFil(fil string, data []byte) error {
 	tmp := fil + ".tmp"
 	if err := os.WriteFile(tmp, data, 0o644); err != nil {

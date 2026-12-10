@@ -28,8 +28,13 @@ func main() {
 		fmt.Fprintf(os.Stderr, "✖ %v\nRett eller slett filen for å starte på nivå 1.\n", err)
 		os.Exit(1)
 	}
+	tavla, err = tavle.Last(tavlefil, tavlemappe)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "✖ %v\nRett eller slett filen for å starte en ny historikk.\n", err)
+		os.Exit(1)
+	}
 	// Tavla er for frontenden. Kan den ikke skrives, kjører verkstedet likevel.
-	if tavla, err = tavle.Ny(tavlemappe, gruppen); err != nil {
+	if err := tavla.Start(oppgave, gruppen); err != nil {
 		fmt.Fprintln(os.Stderr, "Resultattavla kan ikke skrives:", err)
 	}
 	fmt.Printf("\n🎲 Gruppen\n%s\n", karakterarkene())

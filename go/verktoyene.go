@@ -372,9 +372,11 @@ var gruppefil = filepath.Join(data, "gruppen.json")
 // Gruppen lastes i main før verksmesteren starter.
 var gruppen *karakter.Gruppe
 
-// Resultattavla som frontenden leser, i logg/ ved siden av hendelsesloggen.
-// Den startes i main.
+// Resultattavla med alle kjøringene huskes i data/, ved siden av gruppen, og
+// skrives for frontenden i logg/, ved siden av hendelsesloggen. Slett begge
+// filene i data/ for å starte helt på nytt. Tavla lastes i main.
 var (
+	tavlefil   = filepath.Join(data, "tavle.json")
 	tavlemappe = filepath.Join(agent.Rot, "logg")
 	tavla      *tavle.Tavle
 )

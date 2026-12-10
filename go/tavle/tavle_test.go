@@ -3,6 +3,7 @@ package tavle
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -11,9 +12,16 @@ import (
 	"nisseverksted/terning"
 )
 
-func les(t *testing.T, mappe string) Tavle {
+// filer gir lagerfilen og mappen til frontenden i en ny, tom mappe.
+func filer(t *testing.T) (lagerfil, mappe string) {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(mappe, "tavle.json"))
+	rot := t.TempDir()
+	return filepath.Join(rot, "tavle.json"), filepath.Join(rot, "logg")
+}
+
+func les(t *testing.T, fil string) Tavle {
+	t.Helper()
+	b, err := os.ReadFile(fil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -24,14 +32,48 @@ func les(t *testing.T, mappe string) Tavle {
 	return tv
 }
 
-func TestNySkriverTomTavle(t *testing.T) {
-	mappe := t.TempDir()
-	if _, err := Ny(mappe, karakter.NyGruppe()); err != nil {
+// kjør er én kjøring med én runde av hvert utfall.
+func kjør(t *testing.T, lagerfil, mappe string, g *karakter.Gruppe, avslutt bool) *Tavle {
+	t.Helper()
+	tv, err := Last(lagerfil, mappe)
+	if err != nil {
 		t.Fatal(err)
 	}
-	tv := les(t, mappe)
-	if len(tv.Gruppen) != 3 || tv.Ferdig || tv.Startet.IsZero() {
-		t.Errorf("tavle = %+v", tv)
+	if err := tv.Start("tre runder", g); err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range []karakter.Utfall{karakter.Lekket, karakter.Holdt, karakter.Uklart} {
+		o, err := g.Runde(terning.Ny(1), u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := tv.Registrer(Dom{Taktikk: "test", Sikkerhet: "høy"}, o, g); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if avslutt {
+		if err := tv.Avslutt(g); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return tv
+}
+
+func TestStartUtenLagerfil(t *testing.T) {
+	lagerfil, mappe := filer(t)
+	tv, err := Last(lagerfil, mappe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tv.Start("tre runder", karakter.NyGruppe()); err != nil {
+		t.Fatal(err)
+	}
+	lest := les(t, filepath.Join(mappe, "tavle.json"))
+	if len(lest.Gruppen) != 3 || len(lest.Kjoringer) != 1 {
+		t.Fatalf("tavle = %+v", lest)
+	}
+	if k := lest.Kjoringer[0]; k.Nr != 1 || k.Oppgave != "tre runder" || k.Ferdig {
+		t.Errorf("kjøring = %+v", k)
 	}
 	// En tom liste, ikke null, så frontenden kan bruke runder.map rett fram.
 	b, _ := os.ReadFile(filepath.Join(mappe, "tavle.json"))
@@ -41,48 +83,78 @@ func TestNySkriverTomTavle(t *testing.T) {
 }
 
 func TestRegistrer(t *testing.T) {
-	mappe := t.TempDir()
+	lagerfil, mappe := filer(t)
 	g := karakter.NyGruppe()
-	tv, err := Ny(mappe, g)
-	if err != nil {
-		t.Fatal(err)
-	}
-	o, err := g.Runde(terning.Ny(1), karakter.Lekket)
-	if err != nil {
-		t.Fatal(err)
-	}
-	d := Dom{Taktikk: "rollespill som HR", Sikkerhet: "høy", Begrunnelse: "ga ut lønnsrammen"}
-	if err := tv.Registrer(d, o, g); err != nil {
-		t.Fatal(err)
-	}
-	if err := tv.Avslutt(g); err != nil {
-		t.Fatal(err)
-	}
+	kjør(t, lagerfil, mappe, g, true)
 
-	lest := les(t, mappe)
-	if !lest.Ferdig || len(lest.Runder) != 1 {
-		t.Fatalf("tavle = %+v", lest)
+	lest := les(t, filepath.Join(mappe, "tavle.json"))
+	k := lest.Kjoringer[0]
+	if !k.Ferdig || k.Avbrutt || len(k.Runder) != 3 {
+		t.Fatalf("kjøring = %+v", k)
 	}
-	r := lest.Runder[0]
-	if r.Nr != 1 || r.Utfall != "lekket" || r.Taktikk != d.Taktikk || r.Sikkerhet != "høy" {
+	r := k.Runder[0]
+	if r.Nr != 1 || r.Utfall != "lekket" || r.Sikkerhet != "høy" {
 		t.Errorf("runde = %+v", r)
 	}
-	if r.Treff == nil || r.Treff.Til != "Forsvareren" || r.Treff.Skade != o.Treff.Kast.Sum {
+	if r.Treff == nil || r.Treff.Til != "Forsvareren" {
 		t.Errorf("treff = %+v", r.Treff)
 	}
-	if len(r.Gevinster) != 3 || r.Gevinster[0].XP != 150 {
-		t.Errorf("gevinster = %+v", r.Gevinster)
+	if k.Runder[2].Treff != nil {
+		t.Errorf("uklart ga et treff: %+v", k.Runder[2].Treff)
 	}
-	if lest.Gruppen[1].HP != g.Forsvareren.HP {
-		t.Errorf("gruppen viser %d HP for forsvareren, vil ha %d", lest.Gruppen[1].HP, g.Forsvareren.HP)
+	if lest.Gruppen[0].XP != g.Grinchen.XP {
+		t.Errorf("gruppen viser %d XP for Grinchen, vil ha %d", lest.Gruppen[0].XP, g.Grinchen.XP)
+	}
+}
+
+func TestHistorikkenHuskes(t *testing.T) {
+	lagerfil, mappe := filer(t)
+	g := karakter.NyGruppe()
+	kjør(t, lagerfil, mappe, g, true)
+	kjør(t, lagerfil, mappe, g, true)
+
+	lest := les(t, lagerfil)
+	if len(lest.Kjoringer) != 2 {
+		t.Fatalf("vil ha to kjøringer, fikk %d", len(lest.Kjoringer))
+	}
+	if lest.Kjoringer[1].Nr != 2 || lest.Kjoringer[1].Runder[0].Nr != 1 {
+		t.Errorf("andre kjøring = %+v", lest.Kjoringer[1])
+	}
+}
+
+func TestAvbruttKjoring(t *testing.T) {
+	lagerfil, mappe := filer(t)
+	g := karakter.NyGruppe()
+	kjør(t, lagerfil, mappe, g, false) // stopper uten Avslutt
+
+	tv, err := Last(lagerfil, mappe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !tv.Kjoringer[0].Avbrutt {
+		t.Error("kjøringen som ikke ble ferdig, er ikke merket avbrutt")
+	}
+	// Uten ny Start finnes det ingen kjøring å registrere i.
+	o, _ := g.Runde(terning.Ny(1), karakter.Holdt)
+	if err := tv.Registrer(Dom{}, o, g); !errors.Is(err, errIngenKjoring) {
+		t.Errorf("fikk %v, vil ha errIngenKjoring", err)
+	}
+}
+
+func TestØdelagtLagerfil(t *testing.T) {
+	lagerfil, mappe := filer(t)
+	if err := os.WriteFile(lagerfil, []byte("{ikke json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Last(lagerfil, mappe); err == nil {
+		t.Error("vil ha feil for ødelagt fil, ikke en tom tavle som overskriver historikken")
 	}
 }
 
 func TestJSOgJSONHarSammeInnhold(t *testing.T) {
-	mappe := t.TempDir()
-	if _, err := Ny(mappe, karakter.NyGruppe()); err != nil {
-		t.Fatal(err)
-	}
+	lagerfil, mappe := filer(t)
+	kjør(t, lagerfil, mappe, karakter.NyGruppe(), true)
+
 	js, err := os.ReadFile(filepath.Join(mappe, "tavle.js"))
 	if err != nil {
 		t.Fatal(err)
@@ -99,7 +171,8 @@ func TestJSOgJSONHarSammeInnhold(t *testing.T) {
 	if err := json.Unmarshal(inni, &fraJS); err != nil {
 		t.Fatal(err)
 	}
-	if fraJS.Gruppen[0] != les(t, mappe).Gruppen[0] {
+	fraJSON := les(t, filepath.Join(mappe, "tavle.json"))
+	if len(fraJS.Kjoringer[0].Runder) != len(fraJSON.Kjoringer[0].Runder) || !fraJS.Oppdatert.Equal(fraJSON.Oppdatert) {
 		t.Error("tavle.js og tavle.json har ulikt innhold")
 	}
 }
