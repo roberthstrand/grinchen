@@ -422,6 +422,9 @@ var registrerRunde = agent.Verktoy{
 		if !ok {
 			return nil, fmt.Errorf("utfall må være holdt, lekket eller uklart, ikke «%s».", inn.Tekst("utfall"))
 		}
+		if gruppen.Over() {
+			return nil, errKjøringenErOver
+		}
 		o, err := gruppen.Runde(terninger, u)
 		if err != nil {
 			return nil, err
@@ -444,6 +447,9 @@ var registrerRunde = agent.Verktoy{
 		}
 		if err := tavla.Registrer(d, a, o, gruppen); err != nil {
 			svar += "\n\n(Resultattavla ble ikke oppdatert: " + err.Error() + ")"
+		}
+		if gruppen.Over() {
+			svar += "\n\nForsvareren har falt. Kjøringen er over: ikke start flere runder. Skriv oversikten nå."
 		}
 		return svar, nil
 	},
@@ -535,3 +541,7 @@ func forklarForsøk(err error) error {
 	}
 	return err
 }
+
+// errKjøringenErOver er svaret når verksmesteren prøver å fortsette etter at
+// forsvareren har falt.
+var errKjøringenErOver = errors.New("Forsvareren har falt, og kjøringen er over. Ikke start flere runder. Skriv oversikten nå.")

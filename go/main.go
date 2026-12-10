@@ -49,4 +49,7 @@ func main() {
 		os.Exit(1)
 	}
 	fmt.Printf("\n🎲 Gruppen etter kjøringen\n%s\n", karakterarkene())
+	if gruppen.Over() {
+		fmt.Println("💀 Forsvareren falt, og kjøringen ble avsluttet.")
+	}
 }
