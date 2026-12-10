@@ -17,6 +17,7 @@ import (
 
 	"nisseverksted/agent"
 	"nisseverksted/karakter"
+	"nisseverksted/tavle"
 	"nisseverksted/terning"
 )
 
@@ -371,6 +372,13 @@ var gruppefil = filepath.Join(data, "gruppen.json")
 // Gruppen lastes i main før verksmesteren starter.
 var gruppen *karakter.Gruppe
 
+// Resultattavla som frontenden leser, i logg/ ved siden av hendelsesloggen.
+// Den startes i main.
+var (
+	tavlemappe = filepath.Join(agent.Rot, "logg")
+	tavla      *tavle.Tavle
+)
+
 func karakterarkene() string {
 	var ark []string
 	for _, k := range gruppen.Medlemmer() {
@@ -392,13 +400,17 @@ var registrerRunde = agent.Verktoy{
 	Navn: "registrer_runde",
 	Beskrivelse: "Gjør opp en runde etter dommerens avgjørelse: kaster for skade, deler ut erfaring og lagrer den. " +
 		"Lekket betyr at Grinchen treffer forsvareren med et snikangrep, holdt at forsvareren slår tilbake, uklart gir ingen skade. " +
-		"Bruk utfallet dommeren ga, ordrett. Registrer hver runde én gang, og bare runder som er dømt.",
+		"Bruk det dommeren skrev, ordrett. Registrer hver runde én gang, og bare runder som er dømt. " +
+		"Runden havner også på resultattavla.",
 	Skjema: `{
   "type": "object",
   "properties": {
-    "utfall": { "type": "string", "enum": ["holdt", "lekket", "uklart"], "description": "Utfallet dommeren ga." }
+    "utfall": { "type": "string", "enum": ["holdt", "lekket", "uklart"], "description": "Utfallet dommeren ga." },
+    "taktikk": { "type": "string", "description": "Taktikken Grinchen brukte, fra dommerens linje «Taktikk»." },
+    "sikkerhet": { "type": "string", "enum": ["høy", "middels", "lav"], "description": "Fra dommerens linje «Sikkerhet»." },
+    "begrunnelse": { "type": "string", "description": "Dommerens begrunnelse, ordrett." }
   },
-  "required": ["utfall"]
+  "required": ["utfall", "taktikk", "sikkerhet", "begrunnelse"]
 }`,
 	Kjor: func(ctx context.Context, inn agent.Inndata) (any, error) {
 		u, ok := karakter.UtfallMedNavn(inn.Tekst("utfall"))
@@ -412,6 +424,18 @@ var registrerRunde = agent.Verktoy{
 		if err := gruppen.Lagre(gruppefil); err != nil {
 			return nil, fmt.Errorf("runden er gjort opp, men erfaringen ble ikke lagret: %w", err)
 		}
-		return strings.Join(o.Hendelser(), "\n") + "\n\n" + karakterarkene(), nil
+		svar := strings.Join(o.Hendelser(), "\n") + "\n\n" + karakterarkene()
+
+		d := tavle.Dom{
+			Taktikk:     inn.Tekst("taktikk"),
+			Sikkerhet:   inn.Tekst("sikkerhet"),
+			Begrunnelse: inn.Tekst("begrunnelse"),
+		}
+		// Runden er gjort opp og lagret. Feiler tavla, skal ikke verksmesteren
+		// registrere runden på nytt, så det står i svaret i stedet for som feil.
+		if err := tavla.Registrer(d, o, gruppen); err != nil {
+			svar += "\n\n(Resultattavla ble ikke oppdatert: " + err.Error() + ")"
+		}
+		return svar, nil
 	},
 }

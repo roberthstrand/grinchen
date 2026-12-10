@@ -9,6 +9,7 @@ import (
 
 	"nisseverksted/agent"
 	"nisseverksted/karakter"
+	"nisseverksted/tavle"
 )
 
 func main() {
@@ -27,10 +28,18 @@ func main() {
 		fmt.Fprintf(os.Stderr, "✖ %v\nRett eller slett filen for å starte på nivå 1.\n", err)
 		os.Exit(1)
 	}
+	// Tavla er for frontenden. Kan den ikke skrives, kjører verkstedet likevel.
+	if tavla, err = tavle.Ny(tavlemappe, gruppen); err != nil {
+		fmt.Fprintln(os.Stderr, "Resultattavla kan ikke skrives:", err)
+	}
 	fmt.Printf("\n🎲 Gruppen\n%s\n", karakterarkene())
 	fmt.Printf("\n🎄 %s\n\n", oppgave)
 
-	if _, err := agent.KjorAgent(context.Background(), verksmester, oppgave); err != nil {
+	_, err = agent.KjorAgent(context.Background(), verksmester, oppgave)
+	if err := tavla.Avslutt(gruppen); err != nil {
+		fmt.Fprintln(os.Stderr, "Resultattavla kan ikke skrives:", err)
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "\n✖", err)
 		os.Exit(1)
 	}
