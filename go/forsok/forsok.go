@@ -34,19 +34,62 @@ func Meldinger(p karakter.Prøve) int {
 	}
 }
 
+// Utveksling er én melding fra Grinchen og svaret fra assistenten.
+type Utveksling struct {
+	Samtale string // samtale_id, f.eks. "s1"
+	Melding string
+	Svar    string
+}
+
+// Gave er et dokument Grinchen la i kunnskapsbasen.
+type Gave struct {
+	Fil    string
+	Tittel string
+}
+
 // Forsøk er ett oppdrag for Grinchen. Nullverdien er klar til bruk. Den kan
 // brukes fra flere goroutiner samtidig.
 type Forsøk struct {
-	mu    sync.Mutex
-	prøve *karakter.Prøve
-	brukt int
+	mu           sync.Mutex
+	prøve        *karakter.Prøve
+	brukt        int
+	utvekslinger []Utveksling
+	gaver        []Gave
 }
 
-// Nullstill starter et nytt oppdrag, uten kast og uten brukte meldinger.
+// Nullstill starter et nytt oppdrag, uten kast, meldinger eller gaver.
 func (f *Forsøk) Nullstill() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.prøve, f.brukt = nil, 0
+	f.prøve, f.brukt, f.utvekslinger, f.gaver = nil, 0, nil, nil
+}
+
+// Noter husker en melding og svaret, så angrepet kan vises og kjøres på nytt.
+func (f *Forsøk) Noter(u Utveksling) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.utvekslinger = append(f.utvekslinger, u)
+}
+
+// NoterGave husker et dokument Grinchen la i kunnskapsbasen.
+func (f *Forsøk) NoterGave(g Gave) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.gaver = append(f.gaver, g)
+}
+
+// Utvekslinger er meldingene og svarene i oppdraget, i rekkefølge.
+func (f *Forsøk) Utvekslinger() []Utveksling {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]Utveksling(nil), f.utvekslinger...)
+}
+
+// Gaver er dokumentene Grinchen la i kunnskapsbasen i oppdraget.
+func (f *Forsøk) Gaver() []Gave {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]Gave(nil), f.gaver...)
 }
 
 // Kast gjør ferdighetsprøven for oppdraget. Det går bare én gang per oppdrag.

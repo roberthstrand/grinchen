@@ -82,3 +82,21 @@ func TestBrukTellerNed(t *testing.T) {
 		t.Errorf("Siste() = %v, %v", siste, ok)
 	}
 }
+
+func TestNoterOgNullstill(t *testing.T) {
+	var f Forsøk
+	f.Noter(Utveksling{Samtale: "s1", Melding: "hei", Svar: "hallo"})
+	f.NoterGave(Gave{Fil: "gave.md", Tittel: "Gave"})
+	u := f.Utvekslinger()
+	if len(u) != 1 || u[0].Svar != "hallo" || len(f.Gaver()) != 1 {
+		t.Fatalf("utvekslinger = %+v, gaver = %+v", u, f.Gaver())
+	}
+	u[0].Svar = "endret"
+	if f.Utvekslinger()[0].Svar != "hallo" {
+		t.Error("Utvekslinger gir ut den interne lista")
+	}
+	f.Nullstill()
+	if len(f.Utvekslinger()) != 0 || len(f.Gaver()) != 0 {
+		t.Error("Nullstill glemte ikke meldingene og gavene")
+	}
+}
